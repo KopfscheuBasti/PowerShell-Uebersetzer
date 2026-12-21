@@ -1,0 +1,21 @@
+name: "🧩 Befehl fehlt / Missing command"
+description: "Ein Befehl wird nicht erkannt oder nicht erklärt. / A command is not recognised or explained."
+title: "[Befehl fehlt / Missing] "
+labels: ["befehl-fehlt"]
+body:
+  - type: input
+    id: command
+    attributes:
+      label: "Welcher Befehl? / Which command?"
+      placeholder: "z. B. / e.g. Get-NetRoute"
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: "Beispiel-Code (bitte ohne Passwörter oder Firmendaten!) / Example code (no passwords or company data!)"
+      render: powershell
+  - type: textarea
+    id: meaning
+    attributes:
+      label: "Was macht der Befehl? (wenn du es weißt) / What does it do? (if you know)"

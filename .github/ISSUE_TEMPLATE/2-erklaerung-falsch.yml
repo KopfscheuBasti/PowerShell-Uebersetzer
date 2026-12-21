@@ -1,0 +1,28 @@
+name: "🐞 Erklärung falsch / Wrong explanation"
+description: "Etwas wird falsch oder unverständlich erklärt. / Something is explained wrongly or confusingly."
+title: "[Falsch / Wrong] "
+labels: ["fehler"]
+body:
+  - type: textarea
+    id: code
+    attributes:
+      label: "Code (bitte ohne Passwörter oder Firmendaten!) / Code (no passwords or company data!)"
+      render: powershell
+    validations:
+      required: true
+  - type: dropdown
+    id: level
+    attributes:
+      label: "Stufe / Level"
+      options: ["Einsteiger / Beginner", "Fortgeschritten / Advanced", "Experte / Expert"]
+  - type: dropdown
+    id: lang
+    attributes:
+      label: "Sprache / Language"
+      options: ["Deutsch", "English"]
+  - type: textarea
+    id: wrong
+    attributes:
+      label: "Was steht da – und was wäre richtig? / What does it say – and what would be correct?"
+    validations:
+      required: true

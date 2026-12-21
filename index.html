@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PowerShell-Übersetzer – PowerShell in Klartext</title>
+  <meta name="description" content="Füge PowerShell-Code ein und lies in einfachen Worten, was er tut. Läuft komplett im Browser – dein Code wird nirgendwohin geschickt.">
+  <meta name="theme-color" content="#0d0d0f">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23FE6900'/%3E%3Cpath d='M16 20l14 12-14 12' stroke='%23111' stroke-width='7' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M34 46h14' stroke='%23111' stroke-width='7' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip" href="#main" data-i18n="skip">Zum Inhalt springen</a>
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><span>&gt;_</span></div>
+      <div>
+        <h1>PowerShell-Übersetzer</h1>
+        <p class="tagline" data-i18n="tagline">Code rein – Klartext raus.</p>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="seg" role="radiogroup" aria-label="Erklärtiefe" data-i18n-aria="levelAria" id="levelSeg">
+        <button type="button" role="radio" data-level="beginner" data-i18n="lvlBeginner">Einsteiger</button>
+        <button type="button" role="radio" data-level="advanced" data-i18n="lvlAdvanced">Fortgeschritten</button>
+        <button type="button" role="radio" data-level="expert" data-i18n="lvlExpert">Experte</button>
+      </div>
+      <div class="seg small" role="radiogroup" aria-label="Sprache / Language" id="langSeg">
+        <button type="button" role="radio" data-lang="de">DE</button>
+        <button type="button" role="radio" data-lang="en">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="layout">
+    <section class="panel input-panel" aria-labelledby="inTitle">
+      <div class="panel-head">
+        <h2 id="inTitle"><span class="num">1</span> <span data-i18n="inTitle">Code einfügen</span></h2>
+        <div class="head-actions">
+          <label class="sr-only" for="examples" data-i18n="examples">Beispiele</label>
+          <select id="examples"></select>
+          <button type="button" class="btn ghost" id="clearBtn" data-i18n="clear">Leeren</button>
+        </div>
+      </div>
+      <div class="editor">
+        <div class="gutter" id="gutter" aria-hidden="true"></div>
+        <textarea id="code" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" data-i18n-ph="placeholder" placeholder="Hier deinen PowerShell-Code einfügen …"></textarea>
+      </div>
+      <div class="input-foot">
+        <p class="privacy">🔒 <span data-i18n="privacy">Dein Code bleibt in deinem Browser. Nichts wird verschickt oder gespeichert.</span></p>
+        <button type="button" class="btn primary" id="goBtn"><span data-i18n="translate">Übersetzen</span> <span class="kbd-hint" id="kbdHint">Strg+Enter</span></button>
+      </div>
+    </section>
+
+    <section class="panel result-panel" aria-labelledby="outTitle" aria-live="polite">
+      <div class="panel-head">
+        <h2 id="outTitle"><span class="num">2</span> <span data-i18n="outTitle">Was der Code macht</span></h2>
+      </div>
+      <div id="result">
+        <div class="empty-state">
+          <div class="empty-icon" aria-hidden="true">⌨️</div>
+          <p data-i18n="emptyHint">Füge links PowerShell-Code ein oder wähle ein Beispiel. Die Erklärung erscheint dann hier.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>
+      <span data-i18n="madeBy">Entwickelt von</span> <a href="https://github.com/KopfscheuBasti" rel="noopener">KopfscheuBasti</a>
+      · <a href="https://twitch.tv/KopfscheuBasti" rel="noopener">twitch.tv/KopfscheuBasti</a>
+      · <a href="https://github.com/KopfscheuBasti/PowerShell-Uebersetzer" rel="noopener">GitHub</a>
+      · <a href="https://github.com/KopfscheuBasti/PowerShell-Uebersetzer/issues/new/choose" rel="noopener" data-i18n="feedback">Feedback geben</a>
+      · <a href="LICENSE" data-i18n="license">Lizenz: Apache 2.0</a>
+    </p>
+    <p class="disclaimer" data-i18n="disclaimer">Die Erklärungen werden automatisch erzeugt und können Fehler enthalten. Fremde Skripte im Zweifel nicht ausführen.</p>
+  </footer>
+
+  <!-- Auswahl beim Start -->
+  <div class="modal-backdrop" id="startModal" role="dialog" aria-modal="true" aria-labelledby="startTitle" hidden>
+    <div class="modal">
+      <div class="modal-lang seg small" role="radiogroup" aria-label="Sprache / Language" id="langSeg2">
+        <button type="button" role="radio" data-lang="de">DE</button>
+        <button type="button" role="radio" data-lang="en">EN</button>
+      </div>
+      <div class="logo big" aria-hidden="true"><span>&gt;_</span></div>
+      <h2 id="startTitle" data-i18n="startTitle">Wie genau willst du es wissen?</h2>
+      <p class="modal-sub" data-i18n="startSub">Du kannst das später jederzeit oben umstellen.</p>
+      <div class="level-cards">
+        <button type="button" class="level-card" data-level="beginner">
+          <span class="lc-dot g"></span>
+          <strong data-i18n="lvlBeginner">Einsteiger</strong>
+          <span data-i18n="lvlBeginnerD">„Sag mir einfach, was passiert.“ Kurz und ohne Fachbegriffe.</span>
+        </button>
+        <button type="button" class="level-card" data-level="advanced">
+          <span class="lc-dot y"></span>
+          <strong data-i18n="lvlAdvanced">Fortgeschritten</strong>
+          <span data-i18n="lvlAdvancedD">Jeder Schritt mit allen Parametern und Werten erklärt.</span>
+        </button>
+        <button type="button" class="level-card" data-level="expert">
+          <span class="lc-dot r"></span>
+          <strong data-i18n="lvlExpert">Experte</strong>
+          <span data-i18n="lvlExpertD">Dazu Hintergründe, Stolperfallen und Tipps für besseren Code.</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+
+  <script src="js/engine.js"></script>
+  <script src="data/reference.js"></script>
+  <script src="data/commands.js"></script>
+  <script src="js/explainer.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
