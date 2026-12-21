@@ -1988,15 +1988,73 @@
     if (meaningful.length > 6) summary.push(L.moreSteps(meaningful.length - 6));
     const requires = steps.filter(s => s.kind === 'requires').map(s => s.text);
 
+    /* Fachbegriffe im Erklärtext markieren (und für Einsteiger kurz erklären) */
+    const termsUsed = new Set();
+    const TERMS = R.terms || {};
+    const termRes = Object.keys(TERMS).map(k => {
+      const forms = (lang === 'de' ? TERMS[k].m : TERMS[k].me) || [];
+      if (!forms.length) return null;
+      const cs = forms.every(f => /^[A-Z]{2,5}\??$/.test(f.replace(/\(\?:[^)]*\)\??|\?/g, '')));
+      return { k, re: new RegExp('(^|[^\\wÄÖÜäöüß\\-])(' + forms.join('|') + ')(?![\\wÄÖÜäöüß\\-])', cs ? '' : 'i') };
+    }).filter(Boolean);
+    function annotate(html, seen) {
+      if (!html || typeof html !== 'string') return html;
+      const parts = html.split(/(<[^>]+>)/);
+      let inCode = 0;
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (p.startsWith('<')) {
+          if (/^<(code|abbr|em)\b/i.test(p)) inCode++;
+          else if (/^<\/(code|abbr|em)>/i.test(p)) inCode = Math.max(0, inCode - 1);
+          continue;
+        }
+        if (inCode || !p.trim()) continue;
+        let txt = p;
+        for (const t of termRes) {
+          if (seen.marked.has(t.k)) continue;
+          const m = t.re.exec(txt);
+          if (!m) continue;
+          const info = TERMS[t.k][lang];
+          const start = m.index + m[1].length;
+          const word = m[2];
+          let rep = `<abbr class="term" data-term="${t.k}" tabindex="0">${word}</abbr>`;
+          if (level === 'beginner' && !seen.noInline && !seen.inline.has(t.k)) { rep += ` <span class="term-inline">[= ${esc(info[1])}]</span>`; seen.inline.add(t.k); }
+          txt = txt.slice(0, start) + '\u0003' + seen.store.length + '\u0004' + txt.slice(start + word.length);
+          seen.store.push(rep);
+          seen.marked.add(t.k);
+          termsUsed.add(t.k);
+        }
+        parts[i] = txt;
+      }
+      return parts.join('').replace(/\u0003(\d+)\u0004/g, (_, n) => seen.store[+n]);
+    }
+    function annotateSteps(list, seen) {
+      for (const st of list || []) {
+        if (!st) continue;
+        const local = { marked: new Set(), inline: seen.inline, store: seen.store };
+        st.text = annotate(st.text, local);
+        st.details = (st.details || []).map(d => annotate(d, local));
+        st.notes = (st.notes || []).map(d => annotate(d, local));
+        if (st.sub) annotateSteps(st.sub, seen);
+        annotateSteps(st.children, seen);
+      }
+    }
+    const sumSeen = { marked: new Set(), inline: new Set(), store: [] };
+    const summaryOut = summary.map(x => { const local = { marked: new Set(), inline: sumSeen.inline, store: sumSeen.store }; return annotate(x, local); });
+    annotateSteps(steps, { inline: new Set(), store: [] });
+    warnings.forEach(w => { w.text = annotate(w.text, { marked: new Set(), inline: new Set(), store: [], noInline: true }); });
+    const termInfo = {};
+    termsUsed.forEach(k => { termInfo[k] = { term: TERMS[k][lang][0], short: TERMS[k][lang][1], text: TERMS[k][lang][2] }; });
+
     const empty = !tokens.length;
     const onlyComments = !empty && tokens.every(t => t.type === 'comment' || t.type === 'newline');
 
     const risk = maxRisk;
     return {
-      lang, level, tokens, tokInfo, steps, summary, requires,
+      lang, level, tokens, tokInfo, steps, summary: summaryOut, requires, termInfo,
       risk, riskTitle: L['risk' + risk], riskText: L['risk' + risk + 'd'],
       warnings: warnings.sort((a, b) => b.level - a.level),
-      glossary: [...gloss].filter(g => L.gloss[g]).map(g => ({ key: g, term: L.gloss[g][0], text: L.gloss[g][1] })),
+      glossary: [...gloss].filter(g => L.gloss[g]).map(g => ({ key: g, term: L.gloss[g][0], text: L.gloss[g][1] })).concat([...termsUsed].map(k => ({ key: 't-' + k, term: TERMS[k][lang][0], text: TERMS[k][lang][2] }))),
       empty, onlyComments,
       emptyText: empty ? L.nothing : onlyComments ? L.onlyComments : '',
       stats: {
