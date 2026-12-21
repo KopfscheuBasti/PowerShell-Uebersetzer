@@ -415,7 +415,7 @@ Set-ItemProperty -Path $pfad -Name "AutoUpdate" -Value 1` }
 
   /* Auswahl beim Start – jedes Mal */
   const modal = $('#startModal');
-  function closeModal() { modal.hidden = true; document.body.classList.remove('modal-open'); code.focus({ preventScroll: true }); }
+  function closeModal() { modal.hidden = true; document.body.classList.remove('modal-open'); document.documentElement.classList.remove('modal-open'); code.focus({ preventScroll: true }); }
   document.querySelectorAll('.level-card').forEach(b => b.addEventListener('click', () => {
     state.level = b.dataset.level; store.set('level', state.level); applyLevel(); closeModal(); if (code.value.trim()) run();
   }));
@@ -429,7 +429,7 @@ Set-ItemProperty -Path $pfad -Name "AutoUpdate" -Value 1` }
   if (params.get('level')) { state.level = params.get('level'); applyLevel(); }
   if (!params.has('noprompt')) {
     modal.hidden = false;
-    document.body.classList.add('modal-open');
+    document.body.classList.add('modal-open'); document.documentElement.classList.add('modal-open');
     const pre = modal.querySelector(`.level-card[data-level="${state.level}"]`);
     setTimeout(() => (pre || modal.querySelector('.level-card')).focus({ preventScroll: true }), 30);
   }
