@@ -40,10 +40,15 @@ Ganz ohne KI – das Tool versteht PowerShell so ähnlich wie ein kleiner Compil
 
 1. **Zerleger** (`js/engine.js`) teilt den Code in Bausteine (Befehl, Parameter, Text, Variable …).
 2. **Strukturerkennung** (gleiche Datei) erkennt Pipes, `if`, Schleifen, Funktionen, `try/catch` …
-3. **Wörterbuch** (`data/commands.js`, `data/reference.js`) mit Erklärungen zu über 200 Befehlen, Parametern, Kurznamen, Operatoren und bekannten Programmen (winget, robocopy, msiexec …).
-4. **Erklärer** (`js/explainer.js`) macht daraus Sätze – und prüft auf riskante Muster.
+3. **Wörterbuch** (`data/commands.js`, `data/commands-cloud.js`, `data/reference.js`) mit handgeschriebenen Erklärungen zu über 450 Befehlen, Parametern, Kurznamen, Operatoren und bekannten Programmen (winget, robocopy, msiexec …).
+4. **Cloud-Wissen** (`data/cloud.js`, `data/catalog.js`): Microsoft Graph, Entra ID, Intune, Azure, Exchange Online, SharePoint/PnP und Teams. Ein Katalog mit rund 26.000 echten Befehlsnamen verrät, zu welchem Modul ein Befehl gehört. Eine Wortliste für Namensteile (z. B. `DeviceManagement` + `ManagedDevice`) erklärt auch Befehle, die keinen eigenen Eintrag haben.
+5. **Erklärer** (`js/explainer.js`) macht daraus Sätze – und prüft auf riskante Muster.
 
 Unbekannte Befehle werden trotzdem zerlegt, und das Tool sagt ehrlich, dass es sie noch nicht kennt.
+
+### Woher kommt der Befehls-Katalog?
+
+`data/catalog.js` enthält nur Befehls**namen** und ihr Modul. Gesammelt werden sie mit `tools/build-catalog.py` aus den öffentlichen Repositories [microsoftgraph/entra-powershell](https://github.com/microsoftgraph/entra-powershell), [microsoftgraph/msgraph-sdk-powershell](https://github.com/microsoftgraph/msgraph-sdk-powershell), [Azure/azure-powershell](https://github.com/Azure/azure-powershell) und [pnp/powershell](https://github.com/pnp/powershell). Alle Erklärungen sind für dieses Projekt selbst geschrieben.
 
 ## Mithelfen
 

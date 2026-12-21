@@ -27,6 +27,10 @@ Danke, dass du helfen willst! · Thanks for helping!
 - `{!Path|...}` – nur wenn `-Path` fehlt · only if `-Path` is missing
 - `{<|...}` / `{!<|...}` – wenn etwas über die Pipe kommt / nicht kommt · if something comes / does not come through the pipe
 
+**Cloud-Befehle · cloud commands:** Handgeschriebene Einträge gehören nach `data/commands-cloud.js`. Fehlende Namensteile (z. B. `ManagedDevice`) trägst du in `data/cloud.js` bei `WORDS` ein: `Teil=Deutsch|Englisch`. · Hand-written entries go into `data/commands-cloud.js`. Missing name parts go into `WORDS` in `data/cloud.js`.
+
+Den Befehls-Katalog aktualisierst du mit · Refresh the command catalogue with: `python3 tools/build-catalog.py`
+
 Allgemeine Parameter (`-Force`, `-Recurse`, `-WhatIf` …), Kurznamen, Programme und Operatoren stehen in `data/reference.js`. · Common parameters, aliases, programs and operators live in `data/reference.js`.
 
 ## Regeln · Rules

@@ -186,6 +186,11 @@ code { background: rgba(255, 255, 255, .07); border-radius: 5px; padding: 1px 5p
 .gloss dt { font-weight: 700; color: var(--orange-l); font-family: var(--mono); font-size: .88rem; }
 .gloss dd { margin: 0; color: #d6d3cf; }
 
+/* Fachbegriffe */
+abbr.term { text-decoration: underline dotted var(--orange-l); text-underline-offset: 3px; cursor: help; }
+abbr.term:hover, abbr.term:focus-visible { color: var(--orange-l); outline: none; }
+.term-inline { color: var(--muted); font-size: .92em; }
+
 /* Tooltip */
 .tooltip {
   position: fixed; z-index: 40; max-width: 340px; background: #232329; border: 1px solid #3a3a42; border-radius: 10px; padding: 9px 12px;

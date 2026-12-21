@@ -40,10 +40,15 @@ No AI involved – the tool understands PowerShell like a small compiler would:
 
 1. **Tokenizer** (`js/engine.js`) splits the code into building blocks (command, parameter, string, variable, …).
 2. **Parser** (same file) recognises the structure: pipes, `if`, loops, functions, `try/catch`, …
-3. **Dictionary** (`data/commands.js`, `data/reference.js`) contains explanations for 200+ commands, parameters, aliases, operators and well-known programs (winget, robocopy, msiexec, …).
-4. **Explainer** (`js/explainer.js`) turns all of that into sentences – and checks for risky patterns.
+3. **Dictionary** (`data/commands.js`, `data/commands-cloud.js`, `data/reference.js`) contains hand-written explanations for 450+ commands, parameters, aliases, operators and well-known programs (winget, robocopy, msiexec, …).
+4. **Cloud knowledge** (`data/cloud.js`, `data/catalog.js`): Microsoft Graph, Entra ID, Intune, Azure, Exchange Online, SharePoint/PnP and Teams. A catalogue of ~26,000 real command names tells the tool which module a command belongs to, and a word list for name parts (e.g. `DeviceManagement` + `ManagedDevice`) lets it explain commands that have no hand-written entry.
+5. **Explainer** (`js/explainer.js`) turns all of that into sentences – and checks for risky patterns.
 
 Commands it does not know are still broken down, and it says honestly that it does not know them yet.
+
+### Where does the command catalogue come from?
+
+`data/catalog.js` contains only command **names** and their module, collected by `tools/build-catalog.py` from the public repositories [microsoftgraph/entra-powershell](https://github.com/microsoftgraph/entra-powershell), [microsoftgraph/msgraph-sdk-powershell](https://github.com/microsoftgraph/msgraph-sdk-powershell), [Azure/azure-powershell](https://github.com/Azure/azure-powershell) and [pnp/powershell](https://github.com/pnp/powershell). All explanations are written for this project.
 
 ## Help make it better
 
