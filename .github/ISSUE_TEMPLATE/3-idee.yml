@@ -1,0 +1,11 @@
+name: "💡 Idee / Idea"
+description: "Vorschlag für eine Verbesserung. / Suggest an improvement."
+title: "[Idee / Idea] "
+labels: ["idee"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: "Deine Idee / Your idea"
+    validations:
+      required: true
