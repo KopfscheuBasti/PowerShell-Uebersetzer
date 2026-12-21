@@ -312,11 +312,22 @@
     Join: { r: 1, de: 'verbindet/tritt bei:', en: 'joins' },
     Split: { r: 0, de: 'teilt auf:', en: 'splits' },
     Skip: { r: 0, de: 'überspringt', en: 'skips' },
-    Ping: { r: 0, de: 'pingt', en: 'pings' }
+    Ping: { r: 0, de: 'pingt', en: 'pings' },
+    Release: { r: 1, de: 'gibt frei:', en: 'releases' },
+    Resize: { r: 1, de: 'ändert die Größe von', en: 'resizes' },
+    Switch: { r: 1, de: 'wechselt', en: 'switches' },
+    Redo: { r: 1, de: 'wiederholt', en: 'redoes' },
+    Upgrade: { r: 1, de: 'aktualisiert', en: 'upgrades' }
   };
 
   /* Hinweise anhand von Namensteilen (Modul-Präfixe) */
   R.nounHints = [
+    { re: /^Entra/, de: 'Microsoft Entra ID (früher Azure AD)', en: 'Microsoft Entra ID (formerly Azure AD)' },
+    { re: /^(Mailbox|EXO|DistributionGroup|Transport|Inbox|Recipient|MessageTrace|Quarantine|UnifiedGroup|CASMailbox|MailUser|MailContact|AcceptedDomain|Hosted|AntiPhish|SafeLinks|SafeAttachment)/, de: 'Exchange Online (E-Mail)', en: 'Exchange Online (mail)' },
+    { re: /^SPO/, de: 'SharePoint Online', en: 'SharePoint Online' },
+    { re: /^PnP/, de: 'SharePoint / Microsoft 365 (PnP)', en: 'SharePoint / Microsoft 365 (PnP)' },
+    { re: /^Cs[A-Z]/, de: 'Microsoft Teams (Telefonie & Richtlinien)', en: 'Microsoft Teams (calling & policies)' },
+    { re: /^AzureAD|^Msol/, de: 'veraltetes AzureAD/MSOnline-Modul', en: 'outdated AzureAD/MSOnline module' },
     { re: /^AD[A-Z]/, de: 'Active Directory (Benutzer/Computer im Firmennetz)', en: 'Active Directory (users/computers in the company network)' },
     { re: /^Mg[A-Z]/, de: 'Microsoft Graph (Entra ID, Intune, Microsoft 365)', en: 'Microsoft Graph (Entra ID, Intune, Microsoft 365)' },
     { re: /^Az[A-Z]/, de: 'Microsoft Azure (Cloud)', en: 'Microsoft Azure (cloud)' },
@@ -441,6 +452,10 @@
     samaccountname: { de: 'Anmeldename', en: 'logon name' }, lastlogondate: { de: 'letzte Anmeldung', en: 'last logon' }, distinguishedname: { de: 'vollständiger AD-Pfad', en: 'full AD path' },
     exitcode: { de: 'Rückgabewert (0 = okay)', en: 'exit code (0 = ok)' }, message: { de: 'Meldungstext', en: 'message text' }, exception: { de: 'Fehler-Details', en: 'error details' },
     statuscode: { de: 'Antwort-Code (200 = okay)', en: 'status code (200 = ok)' }, content: { de: 'Inhalt', en: 'content' }, value: { de: 'Wert', en: 'value' },
+    lastsyncdatetime: { de: 'letzte Synchronisierung mit Intune', en: 'last sync with Intune' }, devicename: { de: 'Gerätename', en: 'device name' }, operatingsystem: { de: 'Betriebssystem', en: 'operating system' },
+    osversion: { de: 'Version des Betriebssystems', en: 'OS version' }, compliancestate: { de: 'Compliance-Status (in Ordnung?)', en: 'compliance state' }, serialnumber: { de: 'Seriennummer', en: 'serial number' },
+    userprincipalname: { de: 'Anmeldename', en: 'sign-in name' }, mail: { de: 'E-Mail-Adresse', en: 'e-mail address' }, mailnickname: { de: 'E-Mail-Kurzname', en: 'mail nickname' }, accountenabled: { de: 'Konto aktiv?', en: 'account enabled?' },
+    department: { de: 'Abteilung', en: 'department' }, jobtitle: { de: 'Position', en: 'job title' }, createddatetime: { de: 'erstellt am', en: 'created' }, signinactivity: { de: 'Anmeldeaktivität', en: 'sign-in activity' },
     freespace: { de: 'freier Platz', en: 'free space' }, size: { de: 'Größe', en: 'size' }, timecreated: { de: 'Zeitpunkt', en: 'time created' }, version: { de: 'Version', en: 'version' }
   };
 

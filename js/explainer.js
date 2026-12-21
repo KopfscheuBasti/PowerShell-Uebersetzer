@@ -7,10 +7,85 @@
  */
 (function (root) {
   'use strict';
-  const PSU = root.PSU || (typeof require !== 'undefined' ? {
-    engine: require('./engine.js'), ref: require('../data/reference.js'), commands: require('../data/commands.js')
+  const PSU = root.PSU && root.PSU.engine ? root.PSU : (typeof require !== 'undefined' ? {
+    engine: require('./engine.js'), ref: require('../data/reference.js'),
+    commands: Object.assign({}, require('../data/commands.js'), require('../data/commands-cloud.js')),
+    cloud: require('../data/cloud.js'), catalogData: (() => { try { return require('../data/catalog.js'); } catch (e) { return null; } })()
   } : {});
-  const E = PSU.engine, R = PSU.ref, CMDS = PSU.commands;
+  const E = PSU.engine, R = PSU.ref, CMDS = PSU.commands, CL = PSU.cloud || { words: {}, actions: {}, prefixes: [], areas: {}, params: {}, graphModules: {}, azureModules: {} };
+
+  /* ---------- Katalog echter Befehlsnamen (data/catalog.js) ---------- */
+  let CATALOG = null;
+  function catalog() {
+    if (CATALOG) return CATALOG;
+    CATALOG = new Map();
+    const d = PSU.catalogData || root.PSU && root.PSU.catalogData;
+    if (!d) return CATALOG;
+    const A = d.a, idx = {};
+    for (let i = 0; i < A.length; i++) idx[A[i]] = i;
+    for (const mod in d.m) {
+      let prev = '';
+      for (const part of d.m[mod].split('|')) {
+        const k = idx[part[0]];
+        const dot = part.lastIndexOf('.');
+        const noun = prev.slice(0, k) + part.slice(1, dot);
+        prev = noun;
+        for (const ch of part.slice(dot + 1)) {
+          const key = (d.v[idx[ch]] + '-' + noun).toLowerCase();
+          const had = CATALOG.get(key);
+          if (had && !/Beta/.test(had.module) && /Beta/.test(mod)) continue;
+          CATALOG.set(key, { name: d.v[idx[ch]] + '-' + noun, module: mod });
+        }
+      }
+    }
+    return CATALOG;
+  }
+
+  /* ---------- Namensteile von Cloud-Befehlen übersetzen ---------- */
+  const WORD_LOWER = {};
+  Object.keys(CL.words || {}).forEach(k => { WORD_LOWER[k.toLowerCase()] = CL.words[k]; });
+  const ACTION_LOWER = {};
+  Object.keys(CL.actions || {}).forEach(k => { ACTION_LOWER[k.toLowerCase()] = CL.actions[k]; });
+  function splitWords(s) { return String(s).match(/[A-Z]{2,}(?=[A-Z][a-z]|\d|$)|[A-Z]?[a-z]+\d*|[A-Z]\d*|\d+/g) || []; }
+  function decodeNoun(noun, lang, isInvoke) {
+    let pref = null;
+    for (const p of CL.prefixes || []) {
+      if (noun.startsWith(p.p) && (noun.length === p.p.length || /[A-Z0-9]/.test(noun[p.p.length]))) { pref = p; break; }
+    }
+    const rest = pref ? noun.slice(pref.p.length) : noun;
+    const w = splitWords(rest);
+    const segs = [];
+    let action = null, raw = [], pendingMod = null, unknown = 0, i = 0;
+    const flushRaw = () => { if (raw.length) { segs.push({ t: (lang === 'de' ? '„' : '"') + raw.join(' ') + (lang === 'de' ? '“' : '"'), raw: true }); unknown += raw.length; raw = []; } };
+    if (isInvoke) {
+      for (let j = Math.min(w.length, 6); j >= 1; j--) {
+        const a = ACTION_LOWER[w.slice(0, j).join('').toLowerCase()];
+        if (a) { action = a; i = j; break; }
+      }
+    }
+    while (i < w.length) {
+      let hit = null, len = 0;
+      for (let j = Math.min(w.length, i + 7); j > i; j--) {
+        const key = w.slice(i, j).join('').toLowerCase();
+        if (WORD_LOWER[key]) { hit = WORD_LOWER[key]; len = j - i; break; }
+        if (j === i + 1) {
+          if (CL.words['~' + w[i]]) { hit = CL.words['~' + w[i]]; len = 1; break; }
+          if (CL.words['+' + w[i]] && (segs.length || raw.length)) { hit = CL.words['+' + w[i]]; len = 1; break; }
+        }
+      }
+      if (!hit) { raw.push(w[i]); i++; continue; }
+      flushRaw();
+      const txt = hit[lang] || hit.de;
+      if (hit.kind === 'skip') { i += len; continue; }
+      if (hit.kind === 'mod') pendingMod = txt;
+      else if (hit.kind === 'suf' && segs.length) segs[segs.length - 1].t += ' ' + txt;
+      else { segs.push({ t: txt + (pendingMod ? ` (${pendingMod})` : '') }); pendingMod = null; }
+      i += len;
+    }
+    flushRaw();
+    if (pendingMod) segs.push({ t: pendingMod });
+    return { prefix: pref, chain: segs.map(x => x.t).join(' › '), segs, action, unknown, words: w.length };
+  }
 
   /* ---------- Texte der Erklärungen ---------- */
   const T = {
@@ -164,6 +239,13 @@
       wInvokeExpr: 'Führt Text als Code aus (Invoke-Expression). Was genau passiert, hängt vom Inhalt dieses Textes ab.',
       wRemote: 'Führt Befehle auf anderen Computern aus.',
       wFormatMid: 'Format-Table/Format-List steht nicht am Ende der Kette. Danach kann nicht sinnvoll weitergearbeitet werden.',
+      byName: 'Diesen Befehl habe ich anhand seines Namens übersetzt – die Erklärung ist deshalb allgemeiner.',
+      byNameKnown: (m) => `Echter Befehl aus dem Modul ${m}. Die Erklärung habe ich anhand seines Namens erstellt.`,
+      moduleNote: (m, inst, con) => `Modul: ${m}. Installieren mit ${inst}${con ? `, vorher anmelden mit ${con}` : ''}.`,
+      betaNote: 'Beta-Version: nutzt eine Vorschau-Schnittstelle von Microsoft, die sich noch ändern kann.',
+      wScopeWrite: 'Fragt Schreibrechte in der Cloud an (ReadWrite) – damit kann der Code dort Dinge ändern oder löschen.',
+      wLegacy: 'Nutzt ein veraltetes Modul (AzureAD/MSOnline/Intune alt). Microsoft schaltet diese ab – solche Skripte funktionieren bald nicht mehr.',
+      cloudVerbs: { Get: 'Liest', New: 'Erstellt neu', Set: 'Ändert', Update: 'Ändert', Remove: 'LÖSCHT', Add: 'Fügt hinzu', Test: 'Prüft', Start: 'Startet', Stop: 'Stoppt', Restart: 'Startet neu', Enable: 'Schaltet ein', Disable: 'Schaltet aus', Clear: 'Leert/löscht', Copy: 'Kopiert', Restore: 'Stellt wieder her', Confirm: 'Bestätigt', Revoke: 'Entzieht', Grant: 'Gewährt', Send: 'Sendet', Reset: 'Setzt zurück', Move: 'Verschiebt', Publish: 'Veröffentlicht', Unpublish: 'Zieht zurück', Export: 'Exportiert', Import: 'Importiert', Sync: 'Synchronisiert', Search: 'Durchsucht', Find: 'Sucht', Connect: 'Verbindet', Disconnect: 'Trennt', Lock: 'Sperrt', Unlock: 'Entsperrt', Invoke: 'Führt aus', Register: 'Registriert', Unregister: 'Entfernt die Registrierung', Resume: 'Setzt fort', Suspend: 'Pausiert', Rename: 'Benennt um', Backup: 'Sichert', Install: 'Installiert', Uninstall: 'Deinstalliert', Initialize: 'Richtet neu ein', Complete: 'Schließt ab', Request: 'Beantragt', Approve: 'Genehmigt', Deny: 'Lehnt ab', Submit: 'Reicht ein', Undo: 'Macht rückgängig', Join: 'Verbindet/tritt bei', Convert: 'Wandelt um', Resize: 'Ändert die Größe', Switch: 'Wechselt', Select: 'Wählt aus', Save: 'Speichert', Skip: 'Überspringt', Deploy: 'Verteilt', Hide: 'Versteckt', Resolve: 'Ermittelt', Release: 'Gibt frei', Close: 'Schließt', Repair: 'Repariert', Wait: 'Wartet auf', Merge: 'Führt zusammen', Compare: 'Vergleicht', Split: 'Teilt auf', Measure: 'Misst', Edit: 'Bearbeitet', Expand: 'Erweitert', Limit: 'Begrenzt' },
       wUnknown: (n) => `Unbekannte Befehle: ${n}. Was diese tun, kann ich nicht sicher sagen.`,
       wShutdownExe: 'Fährt den Computer herunter oder startet ihn neu.',
       wMir: 'Robocopy mit /MIR (oder /PURGE) löscht im Ziel alles, was in der Quelle fehlt.',
@@ -223,7 +305,8 @@
         type: ['Typ [ ]', 'Sagt, welche Art Wert etwas ist, z. B. [string] = Text, [int] = ganze Zahl.'],
         operator: ['Vergleichs-Operator', 'Vergleicht zwei Werte, z. B. -eq (gleich), -gt (größer als), -like (passt zum Muster).'],
         redirect: ['Umleitung >', 'Schickt die Ausgabe woanders hin, z. B. in eine Datei (> datei.txt) oder ins Nichts (> $null).'],
-        remote: ['Remoting', 'Befehle auf einem anderen Computer im Netzwerk ausführen.']
+        remote: ['Remoting', 'Befehle auf einem anderen Computer im Netzwerk ausführen.'],
+        cloud: ['Cloud-Modul', 'Ein Zusatzpaket für Microsoft 365, Entra ID, Intune oder Azure. Vor der Nutzung muss man es installieren und sich anmelden (Connect-…).']
       }
     },
     en: {
@@ -370,6 +453,13 @@
       wInvokeExpr: 'Runs text as code (Invoke-Expression). What exactly happens depends on that text.',
       wRemote: 'Runs commands on other computers.',
       wFormatMid: 'Format-Table/Format-List is not at the end of the chain. You cannot meaningfully continue after it.',
+      byName: 'I translated this command from its name – so the explanation is more general.',
+      byNameKnown: (m) => `Real command from the module ${m}. I built the explanation from its name.`,
+      moduleNote: (m, inst, con) => `Module: ${m}. Install with ${inst}${con ? `, sign in first with ${con}` : ''}.`,
+      betaNote: 'Beta version: uses a Microsoft preview API that may still change.',
+      wScopeWrite: 'Requests write permissions in the cloud (ReadWrite) – the code can change or delete things there.',
+      wLegacy: 'Uses an outdated module (AzureAD/MSOnline/old Intune). Microsoft is retiring these – such scripts will stop working soon.',
+      cloudVerbs: { Get: 'Reads', New: 'Creates', Set: 'Changes', Update: 'Updates', Remove: 'DELETES', Add: 'Adds', Test: 'Tests', Start: 'Starts', Stop: 'Stops', Restart: 'Restarts', Enable: 'Enables', Disable: 'Disables', Clear: 'Clears', Copy: 'Copies', Restore: 'Restores', Confirm: 'Confirms', Revoke: 'Revokes', Grant: 'Grants', Send: 'Sends', Reset: 'Resets', Move: 'Moves', Publish: 'Publishes', Unpublish: 'Unpublishes', Export: 'Exports', Import: 'Imports', Sync: 'Syncs', Search: 'Searches', Find: 'Finds', Connect: 'Connects', Disconnect: 'Disconnects', Lock: 'Locks', Unlock: 'Unlocks', Invoke: 'Runs', Register: 'Registers', Unregister: 'Unregisters', Resume: 'Resumes', Suspend: 'Suspends', Rename: 'Renames', Backup: 'Backs up', Install: 'Installs', Uninstall: 'Uninstalls', Initialize: 'Initializes', Complete: 'Completes', Request: 'Requests', Approve: 'Approves', Deny: 'Denies', Submit: 'Submits', Undo: 'Undoes', Join: 'Joins', Convert: 'Converts', Resize: 'Resizes', Switch: 'Switches', Select: 'Selects', Save: 'Saves', Skip: 'Skips', Deploy: 'Deploys', Hide: 'Hides', Resolve: 'Resolves', Release: 'Releases', Close: 'Closes', Repair: 'Repairs', Wait: 'Waits for', Merge: 'Merges', Compare: 'Compares', Split: 'Splits', Measure: 'Measures', Edit: 'Edits', Expand: 'Expands', Limit: 'Limits' },
       wUnknown: (n) => `Unknown commands: ${n}. I cannot say for sure what they do.`,
       wShutdownExe: 'Shuts down or restarts the computer.',
       wMir: 'Robocopy with /MIR (or /PURGE) deletes everything in the target that is missing in the source.',
@@ -428,7 +518,8 @@
         type: ['Type [ ]', 'Says what kind of value something is, e.g. [string] = text, [int] = whole number.'],
         operator: ['Comparison operator', 'Compares two values, e.g. -eq (equals), -gt (greater than), -like (matches pattern).'],
         redirect: ['Redirection >', 'Sends output somewhere else, e.g. into a file (> file.txt) or nowhere (> $null).'],
-        remote: ['Remoting', 'Running commands on another computer on the network.']
+        remote: ['Remoting', 'Running commands on another computer on the network.'],
+        cloud: ['Cloud module', 'An add-on package for Microsoft 365, Entra ID, Intune or Azure. You must install it and sign in (Connect-…) before using it.']
       }
     }
   };
@@ -514,7 +605,9 @@
       const qual = /^[\w.]+\\([A-Za-z]+-[\w]+)$/.exec(raw);
       if (qual) name = qual[1];
       const l = lc(name);
-      if (CMD_LOWER[l]) return { kind: 'cmdlet', name: CMD_LOWER[l], entry: CMDS[CMD_LOWER[l]] };
+      if (CMD_LOWER[l]) return { kind: 'cmdlet', name: CMD_LOWER[l], entry: CMDS[CMD_LOWER[l]], module: (catalog().get(l) || {}).module };
+      const nonBeta = l.replace(/-(mg|entra)beta/, '-$1');
+      if (nonBeta !== l && CMD_LOWER[nonBeta]) return { kind: 'cmdlet', name: name, entry: CMDS[CMD_LOWER[nonBeta]], beta: true, module: (catalog().get(l) || {}).module };
       if (ALIAS_LOWER[l] && !userFunctions[l]) {
         const target = ALIAS_LOWER[l];
         const tl = lc(target);
@@ -530,7 +623,8 @@
       const vn = /^([A-Za-z]+)-([A-Za-z][\w]*)$/.exec(name);
       if (vn) {
         const verbKey = Object.keys(R.verbs).find(v => lc(v) === lc(vn[1]));
-        if (verbKey) return { kind: 'generic', name, verb: R.verbs[verbKey], noun: vn[2] };
+        const cat = catalog().get(l);
+        if (verbKey || cat) return { kind: 'generic', name: cat ? cat.name : name, verbKey: verbKey || vn[1], verb: R.verbs[verbKey] || { r: 1, de: vn[1], en: vn[1] }, noun: cat ? cat.name.split('-')[1] : vn[2], module: cat && cat.module };
       }
       return { kind: 'unknown', name: raw };
     }
@@ -544,6 +638,7 @@
         Object.keys(entry.p || {}).forEach(p => cands.push(p));
       }
       Object.keys(R.commonParams).forEach(p => cands.push(p));
+      Object.keys(CL.params || {}).forEach(p => cands.push(p));
       const exact = cands.find(c => lc(c) === l);
       if (exact) return exact;
       if (R.paramAliases[l]) return R.paramAliases[l];
@@ -553,15 +648,48 @@
     }
     function isSwitch(canon, entry) {
       if (entry && entry.sw && entry.sw.includes(canon)) return true;
-      const cp = R.commonParams[canon];
+      if (entry && entry.p && entry.p[canon]) return false;
+      const cp = R.commonParams[canon] || (CL.params || {})[canon];
       if (cp && cp.sw) return true;
       return false;
     }
     function paramDesc(canon, entry) {
       if (entry && entry.p && entry.p[canon]) return entry.p[canon][lang === 'de' ? 0 : 1];
-      const cp = R.commonParams[canon];
+      const cp = R.commonParams[canon] || (CL.params || {})[canon];
       if (cp) return cp[lang];
+      // z. B. -DeviceManagementConfigurationPolicyId -> „ID von …“
+      const idm = /^(.+?)Id$/.exec(canon || '');
+      if (idm) {
+        const d = decodeNoun(idm[1], lang, false);
+        if (d.segs.length && !d.unknown) return (lang === 'de' ? 'ID von: ' : 'ID of: ') + d.chain;
+      }
       return null;
+    }
+    /* Graph-Berechtigungen wie 'GroupMember.Read.All' in Worte fassen */
+    function scopeText(scope) {
+      const parts = String(scope).replace(/["'\s]/g, '').split('.');
+      const res = CL.scopeResources && CL.scopeResources[parts[0]];
+      const right = CL.scopeRights && CL.scopeRights[parts[1]];
+      if (!res && !right) return '';
+      const tgt = parts.slice(2).map(x => (CL.scopeTargets[x] ? CL.scopeTargets[x][lang === 'de' ? 0 : 1] : x)).join(' ');
+      const i = lang === 'de' ? 0 : 1;
+      const a = res ? res[i] : parts[0], b = right ? right[i] : (parts[1] || '');
+      return `${lang === 'de' ? a + ' ' + b : b + ' ' + a}${tgt ? ' ' + tgt : ''}`.trim();
+    }
+    function scopesHTML(values) {
+      const out = [];
+      let write = false;
+      for (const v of values || []) {
+        const raw = v.kind === 'tok' ? E.unquote(v.tok.text) : codeOfTerm(v);
+        raw.split(',').map(x => x.trim()).filter(Boolean).forEach(sc => {
+          const t = scopeText(sc);
+          const rt = (sc.replace(/["']/g, '').split('.')[1] || '');
+          if (/^(ReadWrite|Write|Manage|PrivilegedOperations|FullControl|Send)$/i.test(rt)) write = true;
+          out.push(C(sc.replace(/["']/g, '')) + (t ? ` (= ${esc(t)})` : ''));
+        });
+      }
+      if (write) warn('wScopeWrite', 1);
+      return out.join(', ');
     }
 
     /* Argumente den Parametern zuordnen */
@@ -895,7 +1023,7 @@
         const b = bindAndDescribeArgs(entry);
         res.risk = entry.r || 0;
         const has = (p) => !!b.params[p];
-        const val = (p) => b.params[p] && b.params[p].values ? valuesHTML(b.params[p].values) : '';
+        const val = (p) => b.params[p] && b.params[p].values ? (p === 'Scopes' ? scopesHTML(b.params[p].values) : valuesHTML(b.params[p].values)) : '';
         const tplCtx = { has, val, piped };
         const tx = entry[lang] || entry.de;
 
@@ -941,6 +1069,8 @@
           if (ctxOpts.cond && entry.c) res.condText = fillTemplate(entry.c[lang === 'de' ? 0 : 1], tplCtx);
         }
 
+        if (info.beta) res.notes.push(L.betaNote);
+        if (info.module || /^(Mg|Entra|Az|PnP|SPO|EXO|Cs|AzureAD|Msol)[A-Z]/.test((info.name.split('-')[1] || ''))) cloudNotes(decodeNoun(info.name.split('-')[1] || '', lang, false), info.module, res, info.name);
         if (info.alias) {
           res.details.unshift(L.aliasNote(esc(info.alias), esc(info.name)));
           if (exp) res.notes.push(L.aliasExpert);
@@ -951,7 +1081,7 @@
             if (rec.isOp && info.name === 'Where-Object') continue;
             const d = paramDesc(rec.canon, entry);
             const label = rec.tok ? C('-' + rec.canon) : C('-' + rec.canon) + (lang === 'de' ? ' (ohne Namen angegeben)' : ' (given without name)');
-            const v = rec.values ? ' = ' + valuesHTML(rec.values) : '';
+            const v = rec.values ? ' = ' + (rec.canon === 'Scopes' ? scopesHTML(rec.values) : valuesHTML(rec.values)) : '';
             res.details.push(`${label}${v}: ${esc(d || L.paramUnknown)}`);
           }
           if (piped) res.details.push(L.pipeIn);
@@ -1027,17 +1157,43 @@
         if (nameTok) setTip(nameTok, { label: L.tip.program, title: nameText, desc: res.text.replace(/<[^>]+>/g, '') });
       } else {
         const b = bindAndDescribeArgs(null);
-        res.text = L.unknownCmd(esc(nameText));
-        unknownCmds.add(nameText);
         if (info.kind === 'generic') {
+          const isInvoke = lc(info.verbKey) === 'invoke';
+          const dec = decodeNoun(info.noun, lang, isInvoke);
+          const area = areaOf(dec, info.module, info.noun);
           res.risk = info.verb.r;
-          res.text += ' ' + L.genericVerb(esc(info.verb[lang]), `„${esc(info.noun)}“`.replace(/[„“]/g, lang === 'de' ? (m => m) : '"'));
-          const hint = R.nounHints.find(h => h.re.test(info.noun));
-          if (hint) res.text += ' ' + L.area(esc(hint[lang]));
-        } else res.risk = 1;
-        res.details.push(L.unknownNote);
-        if (nameTok) setTip(nameTok, { label: L.tip.command, title: nameText, desc: L.unknownNote });
-        if (adv) for (const rec of b.order) res.details.push(`${C('-' + rec.canon)}${rec.values ? ' = ' + valuesHTML(rec.values) : ''}`);
+          if (dec.action) res.risk = Math.max(res.risk === 1 && isInvoke ? 0 : res.risk, dec.action.r);
+          const good = dec.segs.length && dec.unknown <= Math.max(1, Math.floor(dec.words / 3));
+          if (good || info.module) {
+            const vp = verbPhrase(info.verbKey, info.verb);
+            if (dec.action) res.text = (lang === 'de' ? `Führt die Aktion „${esc(dec.action[lang])}“ aus – für: ` : `Runs the action "${esc(dec.action[lang])}" – for: `) + esc(dec.chain || info.noun) + '.';
+            else res.text = `${vp}: ${esc(dec.chain || info.noun)}.`;
+            if (area) res.text += ' ' + L.area(esc(area));
+            res.details.push(info.module ? L.byNameKnown(C(info.module)) : L.byName);
+            if (!info.module && !good) unknownCmds.add(nameText);
+          } else {
+            res.text = L.unknownCmd(esc(nameText)) + ' ' + L.genericVerb(esc(info.verb[lang]), (lang === 'de' ? '„' : '"') + esc(info.noun) + (lang === 'de' ? '“' : '"'));
+            if (area) res.text += ' ' + L.area(esc(area));
+            res.details.push(L.unknownNote);
+            unknownCmds.add(nameText);
+          }
+          cloudNotes(dec, info.module, res, info.name);
+          // Bindung der Parameter mit Cloud-Wissen erklären
+          if (adv) for (const rec of b.order) {
+            const d = paramDesc(rec.canon, null);
+            const v = rec.values ? ' = ' + (rec.canon === 'Scopes' ? scopesHTML(rec.values) : valuesHTML(rec.values)) : '';
+            res.details.push(`${C('-' + rec.canon)}${v}${d ? ': ' + esc(d) : ''}`);
+          }
+          for (const rec of b.order) if (rec.tok) setTip(rec.tok, { label: L.tip.param, title: '-' + rec.canon, desc: paramDesc(rec.canon, null) || L.paramUnknown }, true);
+          if (nameTok) setTip(nameTok, { label: L.tip.cmdlet, title: info.name, desc: res.text.replace(/<[^>]+>/g, '') });
+        } else {
+          res.text = L.unknownCmd(esc(nameText));
+          unknownCmds.add(nameText);
+          res.risk = 1;
+          res.details.push(L.unknownNote);
+          if (nameTok) setTip(nameTok, { label: L.tip.command, title: nameText, desc: L.unknownNote });
+          if (adv) for (const rec of b.order) res.details.push(`${C('-' + rec.canon)}${rec.values ? ' = ' + valuesHTML(rec.values) : ''}`);
+        }
       }
       bump(res.risk);
       // Blöcke (z. B. ForEach-Object { ... })
@@ -1045,6 +1201,39 @@
         for (const blk of res.blocks) res.children.push(...explainBlock(blk.body));
       }
       return res;
+    }
+
+    function verbPhrase(verbKey, verb) {
+      const t = L.cloudVerbs[verbKey] || L.cloudVerbs[Object.keys(L.cloudVerbs).find(k => lc(k) === lc(verbKey))];
+      if (t) return t;
+      const v = String(verb[lang] || verbKey).replace(/[:]$/, '').replace(/\s+(von|über|aus|in|zu|to|from|of|about)$/i, '');
+      return v.charAt(0).toUpperCase() + v.slice(1);
+    }
+    function areaOf(dec, module, noun) {
+      const i = lang === 'de' ? 0 : 1;
+      if (module) {
+        let m = /^Microsoft\.Graph\.(?:Beta\.)?(.+)$/.exec(module);
+        if (m && CL.graphModules[m[1]]) return CL.graphModules[m[1]][i] + ' (Microsoft Graph)';
+        m = /^Az\.(.+)$/.exec(module);
+        if (m) return 'Azure – ' + (CL.azureModules[m[1]] ? CL.azureModules[m[1]][i] : m[1]);
+        m = /^Microsoft\.Entra(?:\.Beta)?\.?(.*)$/.exec(module);
+        if (m) return CL.areas.entra[lang];
+        if (/^PnP/.test(module)) return CL.areas.pnp[lang];
+      }
+      if (dec.prefix && CL.areas[dec.prefix.area]) return CL.areas[dec.prefix.area][lang];
+      const hint = R.nounHints.find(h => h.re.test(noun));
+      return hint ? hint[lang] : '';
+    }
+    function cloudNotes(dec, module, res, selfName) {
+      const a = dec && dec.prefix ? CL.areas[dec.prefix.area] : null;
+      let mod = module || (a && a.mod);
+      if (!mod) return;
+      const top = /^Microsoft\.Graph\./.test(mod) ? mod : mod;
+      const isConnect = /^connect-/i.test(selfName || '');
+      if (adv) res.details.push(L.moduleNote(C(mod), C('Install-Module ' + top.replace(/^Microsoft\.Entra\.(?:Beta\.)?\w+$/, m => m.includes('Beta') ? 'Microsoft.Entra.Beta' : 'Microsoft.Entra')), a && a.connect ? C(a.connect) : (/^Az\./.test(mod) ? C('Connect-AzAccount') : /^Microsoft\.Graph/.test(mod) ? C('Connect-MgGraph') : /^Microsoft\.Entra/.test(mod) ? C('Connect-Entra') : /^PnP/.test(mod) ? C('Connect-PnPOnline') : '')).replace(isConnect ? /, (vorher anmelden mit|sign in first with) .*$/ : /$^/, '.'));
+      if (dec && dec.prefix && dec.prefix.beta && exp) res.notes.push(L.betaNote);
+      if (a && a.legacy) warn('wLegacy', 1);
+      gloss.add('cloud');
     }
 
     /* Besondere Gefahren erkennen */

@@ -97,6 +97,19 @@ Update-Apps -LogPfad "C:\\Logs\\updates.txt"` },
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "iex (New-Object Net.WebClient).DownloadString('https://example.com/a.ps1')"` },
     { de: 'Top-5 Programme nach CPU', en: 'Top 5 processes by CPU', code:
 `Get-Process | Sort-Object CPU -Descending | Select-Object -First 5 Name, CPU, Id | Format-Table -AutoSize` },
+    { de: '☁️ Entra-Gruppen auslesen', en: '☁️ Read Entra groups', code:
+`Connect-Entra -Scopes 'GroupMember.Read.All'
+Get-EntraGroup -All | Select-Object Id, DisplayName, MailNickname, Description` },
+    { de: '☁️ Intune: veraltete Geräte finden', en: '☁️ Intune: find stale devices', code:
+`Connect-MgGraph -Scopes 'DeviceManagementManagedDevices.Read.All' -NoWelcome
+$grenze = (Get-Date).AddDays(-60)
+Get-MgDeviceManagementManagedDevice -All |
+    Where-Object { $_.LastSyncDateTime -lt $grenze } |
+    Select-Object DeviceName, UserPrincipalName, OperatingSystem, LastSyncDateTime |
+    Export-Csv -Path "C:\\Reports\\intune-alt.csv" -NoTypeInformation` },
+    { de: '☁️ Postfach-Vollzugriff vergeben', en: '☁️ Grant mailbox full access', code:
+`Connect-ExchangeOnline -UserPrincipalName admin@firma.de
+Add-MailboxPermission -Identity "buchhaltung@firma.de" -User "max@firma.de" -AccessRights FullAccess -AutoMapping $true` },
     { de: 'Registry-Wert setzen', en: 'Set a registry value', code:
 `$pfad = "HKLM:\\SOFTWARE\\Firma\\Einstellungen"
 if (-not (Test-Path $pfad)) {
